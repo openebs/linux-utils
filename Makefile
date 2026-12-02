@@ -27,7 +27,7 @@ ifeq (${IMAGE_ORG}, )
 endif
 
 ifeq (${DIMAGES}, )
-  DIMAGES:=linux-utils alpine-sh alpine-bash
+  DIMAGES:=linux-utils alpine-sh alpine-bash ubi-bash
   export DIMAGES
 endif
 
@@ -84,6 +84,17 @@ test:
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which /bin/bash
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which nc
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which chown
+	@# ubi-micro ships no `which`, so check with a bash builtin instead.
+	@sudo docker run --rm --entrypoint /bin/bash "$$IMAGE_ORG/ubi-bash:ci" -c \
+		'for t in sh bash timeout sleep date chown; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@# netcat is deliberately absent: the probes use bash's /dev/tcp instead.
+	@# A bash built without net redirections fails this exec too, reporting
+	@# "No such file or directory" for the literal path, so the test greps for
+	@# the refusal: only a bash that understands /dev/tcp gets as far as a
+	@# connect(2) on a closed port.
+	@sudo docker run --rm --entrypoint /bin/bash "$$IMAGE_ORG/ubi-bash:ci" -c \
+		'exec 3<>/dev/tcp/127.0.0.1/9' 2>&1 | grep -q 'Connection refused'
+	@echo "/dev/tcp works"
 
 .PHONY: clobber
 clobber:
