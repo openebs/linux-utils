@@ -12,7 +12,20 @@
 # the probes speak plain TCP, never TLS. Installing openssl-fips-provider would
 # add a crypto stack, and its CVE surface, for code that nothing in this image
 # calls. On a FIPS-enabled host the kernel is in FIPS mode regardless.
-FROM registry.access.redhat.com/ubi9/ubi-micro:9.9
+#
+# Pinned by digest, unlike the alpine images in this repo. Alpine does not
+# rebuild a patch tag, so alpine:3.23.5 is already immutable; Red Hat rebuilds
+# ubi9/ubi-micro:9.9 in place, so the bare tag names different content over
+# time. Nothing here rebuilds a published image tag, so the floating tag was
+# never delivering base fixes to a release -- it only changed what the next
+# build picked up, without a diff to show for it.
+#
+# The digest is the manifest list, covering all four platforms this image is
+# built for. A per-architecture digest builds on amd64 and fails the other
+# three at release time, which is the first place they are built.
+#
+# Bump both parts together when the scheduled trivy scan flags the base.
+FROM registry.access.redhat.com/ubi9/ubi-micro:9.9-1794478307@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db
 
 ARG DBUILD_DATE
 ARG DBUILD_REPO_URL="https://github.com/openebs/linux-utils"
