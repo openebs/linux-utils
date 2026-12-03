@@ -1,0 +1,16 @@
+name: Hello
+
+description: Hello
+
+runs:
+  using: composite
+  steps:
+    - name: Hello 
+      shell: bash
+      run: |
+        lscpu
+        free -h
+        lsblk -fm
+        lsb_release -a
+        uname -a
+
