@@ -1,0 +1,12 @@
+# UBI's repositories carry no mkfs.ext4, mkfs.xfs or quota utilities, which is
+# what this image exists to provide. AlmaLinux rebuilds the same RHEL 9
+# sources.
+#
+# includepkgs is load-bearing: without it dnf resolves the whole dependency
+# tree here and all 83 packages come from AlmaLinux instead of these 6.
+[almalinux-baseos]
+name=AlmaLinux $releasever BaseOS
+baseurl=https://repo.almalinux.org/almalinux/$releasever/BaseOS/$basearch/os/
+gpgcheck=1
+gpgkey=https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux-$releasever
+includepkgs=xfsprogs e2fsprogs e2fsprogs-libs inih quota quota-nls

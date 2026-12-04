@@ -27,7 +27,7 @@ ifeq (${IMAGE_ORG}, )
 endif
 
 ifeq (${DIMAGES}, )
-  DIMAGES:=linux-utils alpine-sh alpine-bash ubi-bash
+  DIMAGES:=linux-utils alpine-sh alpine-bash ubi-bash ubi-utils
   export DIMAGES
 endif
 
@@ -95,6 +95,14 @@ test:
 	@sudo docker run --rm --entrypoint /bin/bash "$$IMAGE_ORG/ubi-bash:ci" -c \
 		'exec 3<>/dev/tcp/127.0.0.1/9' 2>&1 | grep -q 'Connection refused'
 	@echo "/dev/tcp works"
+	@# First line is what the localpv helper pods call (quota_scripts.go); the
+	@# rest is general fs tooling. ubi-micro has no `which`, so use a builtin.
+	@sudo docker run --rm --entrypoint /bin/bash "$$IMAGE_ORG/ubi-utils:ci" -c \
+		'for t in mkdir rm stat flock xfs_quota xfs_io setquota repquota chattr lsattr \
+			wipefs mount umount blkid lsblk findmnt mkfs.ext4 mkfs.xfs \
+			e2fsck resize2fs xfs_repair xfs_growfs quotacheck; do \
+			command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@echo "ubi-utils tools present"
 
 .PHONY: clobber
 clobber:
