@@ -46,7 +46,7 @@ runs:
     # Relative uses resolve against the caller's workspace, so this action's repo has to be named in full.
     - name: Setup Nix
       if: ${{ inputs.install-nix == 'true' }}
-      uses: openebs/linux-utils/.github/actions/setup-nix@preflight
+      uses: openebs/linux-utils/.github/actions/setup-nix@develop
       with:
         nix-sources: ${{ github.action_path }}/../../../nix/sources.json
         pre-fetch-nix: "$GITHUB_ACTION_PATH/../../../nix/preflight.nix"
@@ -83,7 +83,7 @@ runs:
         PREFLIGHT_ARTIFACTS: ${{ runner.temp }}/preflight
       run: |
         echo "artifacts=$PREFLIGHT_ARTIFACTS" >> "$GITHUB_OUTPUT"
-        nix-shell "$GITHUB_ACTION_PATH/../../../nix/preflight.nix" --run '"$GITHUB_ACTION_PATH/preflight.sh" "$IMAGE"'
+        nix-shell "$GITHUB_ACTION_PATH/../../../nix/preflight.nix" --run 'preflight.sh "$IMAGE"'
 
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() && inputs.artifact-name != '' }}

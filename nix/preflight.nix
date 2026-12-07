@@ -20,14 +20,21 @@ let
       install -Dm755 $src $out/bin/preflight
     '';
   };
+  # The preflight.sh wrapper, with the tools it needs on its PATH. docker is the host's, as it needs its daemon.
+  preflight-sh = pkgs.writeShellApplication {
+    name = "preflight.sh";
+    runtimeInputs = with pkgs; [ preflight skopeo jq gnutar ];
+    text = builtins.readFile ../.github/actions/preflight/preflight.sh;
+  };
 in
 pkgs.mkShellNoCC {
   name = "preflight-shell";
   buildInputs = with pkgs; [
+    preflight-sh
     preflight
     skopeo
     jq
   ];
 
-  passthru = { inherit preflight; };
+  passthru = { inherit preflight preflight-sh; };
 }

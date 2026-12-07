@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Runs OpenShift's preflight container certification checks on an image.
-# Needs docker, and preflight, skopeo and jq, e.g. from nix-shell nix/preflight.nix.
+# Needs docker, and preflight, skopeo and jq: nix/preflight.nix packages it as preflight.sh, with these.
 #
 # Usage: preflight.sh IMAGE
 #   IMAGE  an image reference, an OCI archive (e.g. from docker buildx build --output type=oci),
