@@ -1,0 +1,93 @@
+name: OpenShift preflight
+
+description: Run OpenShift's preflight container certification checks on an image
+
+inputs:
+  image:
+    description: >-
+      The image to check: an image reference, an OCI archive (e.g. from docker buildx build --output type=oci)
+      or docker-daemon:<image> for an image in the local docker daemon
+    required: true
+  image-artifact:
+    description: >-
+      Name of an artifact to download into the runner's temp directory before the checks, e.g. one with the
+      OCI archive of the image, in which case image is the archive's path in runner.temp
+    required: false
+    default: ""
+  platforms:
+    description: Comma separated platforms to check, e.g. linux/amd64,linux/arm64 (default is the docker host's)
+    required: false
+    default: ""
+  allowed-failures:
+    description: Comma separated preflight checks which are allowed to fail, e.g. RunAsNonRoot
+    required: false
+    default: ""
+  artifact-name:
+    description: Name of the artifact for the preflight logs and results, empty to skip the upload
+    required: false
+    default: preflight
+  retention-days:
+    description: Retention days of the uploaded artifact
+    required: false
+    default: "7"
+  install-nix:
+    description: Install Nix with the setup-nix action, set to false if the job has already installed it
+    required: false
+    default: true
+
+outputs:
+  artifacts:
+    description: Directory with the preflight logs and results
+    value: ${{ steps.preflight.outputs.artifacts }}
+
+runs:
+  using: composite
+  steps:
+    # Relative uses resolve against the caller's workspace, so this action's repo has to be named in full.
+    - name: Setup Nix
+      if: ${{ inputs.install-nix == 'true' }}
+      uses: openebs/linux-utils/.github/actions/setup-nix@develop
+      with:
+        nix-sources: ${{ github.action_path }}/../../../nix/sources.json
+        pre-fetch-nix: "$GITHUB_ACTION_PATH/../../../nix/preflight.nix"
+
+    - name: PreFetch Nix
+      if: ${{ inputs.install-nix != 'true' }}
+      shell: bash
+      run: |
+        nix="$GITHUB_ACTION_PATH/../../../nix/preflight.nix"
+        echo "::group::Step: nix-build $nix"
+        start=$(date +%s)
+
+        nix-build --no-out-link "$nix"
+
+        end=$(date +%s)
+        echo "::endgroup::"
+
+        echo "⏱️ $nix took $(( end - start ))s"
+
+    - name: Download the image
+      if: ${{ inputs.image-artifact != '' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.image-artifact }}
+        path: ${{ runner.temp }}
+
+    - name: Run preflight
+      id: preflight
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        PREFLIGHT_PLATFORMS: ${{ inputs.platforms }}
+        PREFLIGHT_ALLOWED_FAILURES: ${{ inputs.allowed-failures }}
+        PREFLIGHT_ARTIFACTS: ${{ runner.temp }}/preflight
+      run: |
+        echo "artifacts=$PREFLIGHT_ARTIFACTS" >> "$GITHUB_OUTPUT"
+        nix-shell "$GITHUB_ACTION_PATH/../../../nix/preflight.nix" --run 'preflight.sh "$IMAGE"'
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() && inputs.artifact-name != '' }}
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.preflight.outputs.artifacts }}
+        retention-days: ${{ inputs.retention-days }}
