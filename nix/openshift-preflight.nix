@@ -7,8 +7,8 @@ let
     x86_64-darwin = { name = "darwin-amd64"; sha256 = "4a0c23121b60d89e78b2c1d667a78d4b348f8a83a91cde09441139f85b6e1329"; };
     aarch64-darwin = { name = "darwin-arm64"; sha256 = "c91ef2a8f9fa346b42b626145646abbb7f8a5aa8f8b39e49c083bd630c875c7d"; };
   };
-  asset = assets.${pkgs.stdenv.hostPlatform.system} or (throw "no preflight release binary for ${pkgs.stdenv.hostPlatform.system}");
-  preflight = pkgs.stdenvNoCC.mkDerivation rec {
+  asset = assets.${pkgs.stdenv.hostPlatform.system} or (throw "no openshift-preflight release binary for ${pkgs.stdenv.hostPlatform.system}");
+  openshift-preflight = pkgs.stdenvNoCC.mkDerivation rec {
     pname = "openshift-preflight";
     version = "1.23.0";
     src = pkgs.fetchurl {
@@ -21,20 +21,20 @@ let
     '';
   };
   # The openshift-preflight.sh wrapper, with the tools it needs on its PATH. docker is the host's, as it needs its daemon.
-  preflight-sh = pkgs.writeShellApplication {
+  openshift-preflight-sh = pkgs.writeShellApplication {
     name = "openshift-preflight.sh";
-    runtimeInputs = with pkgs; [ preflight skopeo jq gnutar ];
+    runtimeInputs = with pkgs; [ openshift-preflight skopeo jq gnutar ];
     text = builtins.readFile ../.github/actions/openshift-preflight/openshift-preflight.sh;
   };
 in
 pkgs.mkShellNoCC {
   name = "openshift-preflight-shell";
   buildInputs = with pkgs; [
-    preflight-sh
-    preflight
+    openshift-preflight-sh
+    openshift-preflight
     skopeo
     jq
   ];
 
-  passthru = { inherit preflight preflight-sh; };
+  passthru = { inherit openshift-preflight openshift-preflight-sh; };
 }

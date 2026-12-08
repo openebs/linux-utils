@@ -38,7 +38,7 @@ inputs:
 outputs:
   artifacts:
     description: Directory with the preflight logs and results
-    value: ${{ steps.preflight.outputs.artifacts }}
+    value: ${{ steps.openshift-preflight.outputs.artifacts }}
 
 runs:
   using: composite
@@ -73,21 +73,21 @@ runs:
         name: ${{ inputs.image-artifact }}
         path: ${{ runner.temp }}
 
-    - name: Run preflight
-      id: preflight
+    - name: Run openshift-preflight
+      id: openshift-preflight
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
-        PREFLIGHT_PLATFORMS: ${{ inputs.platforms }}
-        PREFLIGHT_ALLOWED_FAILURES: ${{ inputs.allowed-failures }}
-        PREFLIGHT_ARTIFACTS: ${{ runner.temp }}/preflight
+        OPENSHIFT_PREFLIGHT_PLATFORMS: ${{ inputs.platforms }}
+        OPENSHIFT_PREFLIGHT_ALLOWED_FAILURES: ${{ inputs.allowed-failures }}
+        OPENSHIFT_PREFLIGHT_ARTIFACTS: ${{ runner.temp }}/openshift-preflight
       run: |
-        echo "artifacts=$PREFLIGHT_ARTIFACTS" >> "$GITHUB_OUTPUT"
+        echo "artifacts=$OPENSHIFT_PREFLIGHT_ARTIFACTS" >> "$GITHUB_OUTPUT"
         nix-shell "$GITHUB_ACTION_PATH/../../../nix/openshift-preflight.nix" --run 'openshift-preflight.sh "$IMAGE"'
 
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() && inputs.artifact-name != '' }}
       with:
         name: ${{ inputs.artifact-name }}
-        path: ${{ steps.preflight.outputs.artifacts }}
+        path: ${{ steps.openshift-preflight.outputs.artifacts }}
         retention-days: ${{ inputs.retention-days }}
