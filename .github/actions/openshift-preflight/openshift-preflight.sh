@@ -1,19 +1,34 @@
 #!/usr/bin/env bash
 
 # Runs OpenShift's preflight container certification checks on an image.
-# Needs docker, and openshift-preflight, skopeo and jq: nix/openshift-preflight.nix packages it as openshift-preflight.sh, with these.
+# Needs docker, and openshift-preflight, skopeo, jq and tar: nix/openshift-preflight.nix packages it as openshift-preflight.sh, with these.
 #
 # Usage: openshift-preflight.sh IMAGE
 #   IMAGE  an image reference, an OCI archive (e.g. from docker buildx build --output type=oci),
 #          or docker-daemon:<image> for an image in the local docker daemon.
 #
 # Env:
+#   PREFLIGHT_BIN               the openshift preflight binary (default: openshift-preflight)
 #   PREFLIGHT_PLATFORMS         platforms to check (default: the docker host's)
 #   PREFLIGHT_ALLOWED_FAILURES  comma separated checks allowed to fail (default: none)
 #   PREFLIGHT_ARTIFACTS         where preflight writes its logs and results (default: $TMPDIR/preflight)
 #   PREFLIGHT_REGISTRY_PORT     port of the throwaway local registry (default: 5000)
 
 set -euo pipefail
+
+PREFLIGHT_BIN="${PREFLIGHT_BIN:-openshift-preflight}"
+
+missing=0
+for bin in "$PREFLIGHT_BIN" docker skopeo jq tar; do
+  if ! command -v "$bin" >/dev/null; then
+    echo "$bin not found in PATH" >&2
+    if [ "$bin" = "$PREFLIGHT_BIN" ]; then
+      echo "  set PREFLIGHT_BIN to the openshift preflight binary" >&2
+    fi
+    missing=1
+  fi
+done
+[ "$missing" = 0 ] || exit 1
 
 PLATFORMS="${PREFLIGHT_PLATFORMS:-linux/$(docker version -f '{{.Server.Arch}}')}"
 ALLOWED_FAILURES="${PREFLIGHT_ALLOWED_FAILURES:-}"
@@ -47,7 +62,7 @@ for platform in ${PLATFORMS//,/ }; do
   mkdir -p "$ARTIFACTS/$arch"
   echo "Running preflight on $IMAGE for $arch"
   PFLT_ARTIFACTS="$ARTIFACTS" PFLT_LOGFILE="$ARTIFACTS/$arch/preflight.log" \
-    openshift-preflight check container "$IMAGE" --platform "$arch" "${insecure[@]}" >/dev/null
+    "$PREFLIGHT_BIN" check container "$IMAGE" --platform "$arch" "${insecure[@]}" >/dev/null
   # preflight exits 0 even when checks fail, so go by the results instead.
   unexpected=$(jq -r --arg allowed "$ALLOWED_FAILURES" \
     '($allowed | split(",")) as $ok | (.results.failed + .results.errors)[].name | select(IN($ok[]) | not)' "$ARTIFACTS/$arch/results.json")
