@@ -56,7 +56,7 @@ fi
 
 rm -rf "$ARTIFACTS"
 mkdir -p "$ARTIFACTS"
-failed=0
+failed=()
 for platform in ${PLATFORMS//,/ }; do
   arch="${platform#linux/}"
   mkdir -p "$ARTIFACTS/$arch"
@@ -69,9 +69,14 @@ for platform in ${PLATFORMS//,/ }; do
   if [ -n "$unexpected" ]; then
     echo "preflight failed for $arch: ${unexpected//$'\n'/, }"
     grep -m 20 'found disallowed modification' "$ARTIFACTS/$arch/preflight.log" || true
-    failed=1
+    failed+=("$arch")
   else
     echo "preflight passed for $arch (allowed failures: ${ALLOWED_FAILURES:-none})"
   fi
 done
-exit $failed
+
+if [ ${#failed[@]} -gt 0 ]; then
+  echo "preflight FAILED for: ${failed[*]} (results in $ARTIFACTS)"
+  exit 1
+fi
+echo "preflight SUCCEEDED for: ${PLATFORMS//,/ } (results in $ARTIFACTS)"
