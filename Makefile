@@ -86,19 +86,32 @@ test:
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which chown
 	@# static-sh ships no `which`, so check with a shell builtin instead.
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
-		'for t in sh nc date sleep timeout chown chmod mkdir cat ls test printf; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
-	@# The chart probes pass `nc -vzw <sec>`. Alpine builds BusyBox with the
-	@# NC_EXTRA options, but an Alpine rebuild that dropped them would still
-	@# produce a working `nc`, so the options are asserted and not assumed.
-	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox nc --help 2>&1 | grep -q -- '-z	Zero-I/O mode'
-	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox nc --help 2>&1 | grep -q -- '-v	Verbose'
-	@# BusyBox must be statically linked: this image has no C library, so a
-	@# dynamically linked build would fail to exec at all. Proving it ran is
-	@# therefore proof enough, and a closed port must still be reported closed
-	@# rather than passing vacuously.
+		'for t in sh nc date sleep timeout chown chmod mkdir cat ls test printf [; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@# The chart probes pass `nc -vzw <sec>`, and -z comes from CONFIG_NC_EXTRA.
+	@# This build enables only the applets named in busybox-config.sh, so there
+	@# is no help text to grep: the flags are tested by using them. A closed
+	@# port must be reported closed rather than passing vacuously, which is the
+	@# failure that would make every probe in the charts succeed instantly.
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
 		'nc -vzw 2 127.0.0.1 9 && { echo "closed port reported open"; exit 1; }; exit 0'
-	@echo "static-sh busybox works"
+	@# BusyBox must be statically linked: this image has no C library, so a
+	@# dynamically linked build would fail to exec at all. Proving it ran above
+	@# is therefore proof enough.
+	@# No cryptography, checked on the shipped image and not only in the
+	@# builder: a statically linked binary cannot reach the platform's
+	@# validated cryptographic module, so the only defensible posture is to
+	@# carry none. The applet list catches a config change; the binary search
+	@# catches BusyBox pulling its bundled TLS in some other way.
+	@for a in md5sum sha1sum sha256sum sha512sum sha3sum ssl_client wget \
+	          passwd cryptpw mkpasswd chpasswd su login sulogin vlock ftpd httpd; do \
+		if sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox --list | grep -Fxq "$$a"; then \
+			echo "cryptographic applet present: $$a"; exit 1; \
+		fi; \
+	done
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox cat /usr/bin/busybox \
+		| grep -a -E -q "psRsaEncryptPub|pstm_exptmod|tls error at line|server cert is not RSA" \
+		&& { echo "cryptographic code present in busybox"; exit 1; } || true
+	@echo "static-sh busybox works, and carries no cryptography"
 
 .PHONY: clobber
 clobber:

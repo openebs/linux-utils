@@ -1,5 +1,5 @@
 # Minimal shell image for OpenEBS helper and init containers, on Red Hat's
-# hi/static base.
+# hi/static base, carrying no cryptography.
 #
 # hi/static contains no executables at all - no shell, no package manager and
 # no C library, only CA certificates, timezone data, /etc and an rpm database.
@@ -17,36 +17,86 @@
 # brings `nc` back, so the chart probes stay the plain `nc -vzw` form every
 # OpenEBS chart already uses instead of a bash-only redirection.
 #
+# FIPS: this image contains no cryptography, and that is enforced rather than
+# asserted. A statically linked binary cannot reach the platform's validated
+# cryptographic module - there is no dynamic linking by which to load one - so
+# the only coherent posture for an image built this way is to perform no
+# cryptography at all. BusyBox is therefore built from source with a config
+# that never enables a digest, TLS or crypt(3) applet, and the build fails if
+# any of them, or the TLS code BusyBox bundles, ends up in the binary. Nothing
+# here reads /proc/sys/crypto/fips_enabled, because nothing here would change
+# behaviour if it did; the probes speak plain TCP, never TLS.
+#
+# Distribution BusyBox packages do not meet that bar. Alpine's busybox-static,
+# which an earlier revision of this image used, ships md5sum, sha1sum,
+# sha256sum, sha512sum, sha3sum, cryptpw, passwd, chpasswd, ssl_client and a
+# complete MatrixSSL-derived TLS client (psRsaEncryptPub, pstm_exptmod) - all
+# unused by the probes, all reachable as `busybox <applet>`.
+#
+# The cost of building from source is that there is no package metadata for a
+# scanner to read, so trivy cannot identify the BusyBox version from the image
+# the way it could with an apk. The version is pinned in BUSYBOX_VERSION below
+# and recorded in the io.openebs.busybox-version label; bump both together and
+# re-pin BUSYBOX_SHA256 when BusyBox publishes a fix. The applet list is small
+# enough that most BusyBox advisories do not reach this image at all.
+#
 # Size, measured uncompressed with `docker image inspect --format '{{.Size}}'`:
-# alpine-sh 8.02 MiB, this image 14.55 MiB, a ubi-micro+bash equivalent
+# alpine-sh 8.02 MiB, this image 13.79 MiB, a ubi-micro+bash equivalent
 # 21.95 MiB. Roughly 10 MiB of hi/static is its rpm database, which is kept:
 # it is what lets a scanner enumerate the base packages.
-#
-# There is deliberately no FIPS configuration here. hi/static ships no crypto
-# at all - no libcrypto, no libssl, no gnutls, no nss, no openssl binary - and
-# the probes speak plain TCP, never TLS. BusyBox is built without TLS support.
-# On a FIPS-enabled host the kernel is in FIPS mode regardless.
 #
 # hi/static publishes linux/amd64, linux/arm64 and linux/s390x. It publishes
 # no linux/ppc64le, so this image is built for three platforms where the
 # alpine images here are built for four. alpine-sh remains for ppc64le.
 
-FROM alpine:3.23.5 AS busybox
+ARG BUSYBOX_VERSION=1.37.0
+# sha256 of busybox-${BUSYBOX_VERSION}.tar.bz2, as published at
+# https://busybox.net/downloads/busybox-1.37.0.tar.bz2.sha256
+ARG BUSYBOX_SHA256=3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4
 
-# busybox-static is Alpine's BusyBox linked against musl with no shared
-# libraries, including the NC_EXTRA applet options (-v, -z, -u, -n, -b, -o)
-# that the probe commands pass. The Makefile `verify` target asserts both the
-# applet list and those options, so an Alpine rebuild that drops either fails
-# CI rather than shipping a probe that cannot run.
-#
-# The applet set is deliberately small: what the OpenEBS charts invoke in
-# helper and init containers, plus enough to debug a stuck one by hand. Any
-# applet can still be reached as `busybox <applet>` without a symlink.
-RUN apk add --no-cache busybox-static && \
-    mkdir -p /rootfs/usr/bin && \
-    cp /bin/busybox.static /rootfs/usr/bin/busybox && \
-    for applet in sh nc date sleep timeout chown chmod mkdir cat ls test printf; do \
-        ln -s busybox "/rootfs/usr/bin/$applet"; \
+FROM alpine:3.23.5 AS busybox
+ARG BUSYBOX_VERSION
+ARG BUSYBOX_SHA256
+
+# linux-headers is not optional: BusyBox includes linux/capability.h and
+# friends, and without it the build fails part way through libbb.
+RUN apk add --no-cache build-base perl bzip2 curl linux-headers
+
+WORKDIR /build
+RUN curl -fsSLO "https://busybox.net/downloads/busybox-${BUSYBOX_VERSION}.tar.bz2" && \
+    echo "${BUSYBOX_SHA256}  busybox-${BUSYBOX_VERSION}.tar.bz2" | sha256sum -c - && \
+    tar -xjf "busybox-${BUSYBOX_VERSION}.tar.bz2"
+
+WORKDIR /build/busybox-${BUSYBOX_VERSION}
+COPY dockerfiles/static-sh/busybox-config.sh /busybox-config.sh
+RUN sh /busybox-config.sh
+
+# Redirected rather than piped: `make | tail` reports the exit status of tail,
+# so a failed build looks like a successful one and only shows up later as a
+# missing binary.
+RUN make -j"$(nproc)" > /build/make.log 2>&1 || { tail -40 /build/make.log; exit 1; }
+
+# The FIPS claim above, checked against the artefact rather than the config.
+# The applet list catches a config change; the string search catches BusyBox
+# compiling its bundled TLS in for some other reason.
+RUN set -eu; \
+    for a in md5sum sha1sum sha256sum sha512sum sha3sum ssl_client wget \
+             passwd cryptpw mkpasswd chpasswd su login sulogin vlock ftpd httpd; do \
+        if ./busybox --list | grep -Fxq "$a"; then \
+            echo "cryptographic applet present in binary: $a"; exit 1; \
+        fi; \
+    done; \
+    for s in psRsaEncryptPub pstm_exptmod "tls error at line" "server cert is not RSA"; do \
+        if grep -a -q "$s" busybox; then \
+            echo "cryptographic code present in binary: $s"; exit 1; \
+        fi; \
+    done; \
+    echo "no cryptographic applet or TLS code in the binary"
+
+RUN mkdir -p /rootfs/usr/bin && \
+    cp busybox /rootfs/usr/bin/busybox && \
+    for applet in $(./busybox --list); do \
+        ln -sf busybox "/rootfs/usr/bin/$applet"; \
     done
 
 # Pinned by digest, unlike the alpine images in this repo. Alpine does not
@@ -65,6 +115,7 @@ ARG DBUILD_DATE
 ARG DBUILD_REPO_URL="https://github.com/openebs/linux-utils"
 ARG DBUILD_SITE_URL="https://www.openebs.io/"
 ARG RELEASE_TAG
+ARG BUSYBOX_VERSION
 
 COPY --from=busybox /rootfs/ /
 
@@ -73,6 +124,12 @@ COPY --from=busybox /rootfs/ /
 # directory of its own.
 COPY LICENSE /licenses/LICENSE
 COPY dockerfiles/static-sh/licenses/ /licenses/busybox/
+
+# hi/static sets USER 65532, and that is inherited deliberately: it is why this
+# image satisfies a RunAsNonRoot policy without a securityContext. The chown
+# and chmod applets are still shipped for helper jobs that need them, but such
+# a job has to ask for uid 0 explicitly via the pod's securityContext - as
+# non-root they will fail with EPERM, which is the correct behaviour.
 
 # Red Hat's own labels describe hi/static, and an image that restates only some
 # of them ends up making claims about itself that belong to the base: without
@@ -86,11 +143,15 @@ LABEL name="openebs/static-sh" \
       version="${RELEASE_TAG:-develop}" \
       release="${DBUILD_DATE:-develop}" \
       summary="Minimal static shell container for OpenEBS helper jobs" \
-      description="Provides a statically linked BusyBox sh, nc, timeout, sleep, date and chown for OpenEBS helper and init containers." \
+      description="Provides a statically linked BusyBox sh, nc, timeout, sleep, date, chown and chmod for OpenEBS helper and init containers. Built with no cryptographic applet and no TLS support." \
       url="${DBUILD_SITE_URL}" \
       build-date="${DBUILD_DATE}" \
       io.k8s.display-name="OpenEBS Static Shell" \
-      io.k8s.description="Provides a statically linked BusyBox sh, nc, timeout, sleep, date and chown for OpenEBS helper and init containers."
+      io.k8s.description="Provides a statically linked BusyBox sh, nc, timeout, sleep, date, chown and chmod for OpenEBS helper and init containers. Built with no cryptographic applet and no TLS support."
+
+# Building BusyBox from source leaves no package metadata for a scanner to
+# read, so the version it would otherwise have reported is recorded here.
+LABEL io.openebs.busybox-version="${BUSYBOX_VERSION}"
 
 # com.redhat.component, com.redhat.license_terms and cpe are left as inherited
 # on purpose. They describe the base layer accurately, and cpe in particular is

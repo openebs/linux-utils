@@ -1,23 +1,30 @@
 BusyBox source offer
 ====================
 
-This image ships a statically linked BusyBox, installed from Alpine Linux's
-`busybox-static` package in the builder stage of ../Dockerfile. BusyBox is
-licensed under GPL-2.0-only; the full text is in GPL-2.0.txt in this
-directory.
+This image ships a statically linked BusyBox, compiled from unmodified
+upstream source in the builder stage of ../Dockerfile. BusyBox is licensed
+under GPL-2.0-only; the full text is in GPL-2.0.txt in this directory.
 
 Complete corresponding source for the binary in this image:
 
   Upstream project   https://busybox.net/
-  Source tarballs    https://busybox.net/downloads/
-  Alpine packaging   https://gitlab.alpinelinux.org/alpine/aports/-/tree/master/main/busybox
+  Source tarball     https://busybox.net/downloads/busybox-<version>.tar.bz2
+  Build config       dockerfiles/static-sh/busybox-config.sh in
+                     https://github.com/openebs/linux-utils
 
-The exact version is recorded in the image: run
+The version is pinned as BUSYBOX_VERSION in ../Dockerfile and recorded in the
+image as the io.openebs.busybox-version label:
 
-  docker run --rm openebs/static-sh:<tag> busybox --help | head -1
+  docker inspect --format '{{index .Config.Labels "io.openebs.busybox-version"}}' \
+      openebs/static-sh:<tag>
 
-and fetch the matching tarball from the URL above. The Alpine release branch
-that built it is the one named in the builder stage's `FROM alpine:` line.
+The tarball is verified against the sha256 published by upstream alongside it
+before it is unpacked, and that digest is pinned in ../Dockerfile as well.
 
-No BusyBox source was modified. Nothing in this image links BusyBox into
-another work; it is invoked as a separate program by container commands.
+No BusyBox source is patched or otherwise modified. The build differs from a
+stock one only in its .config, which busybox-config.sh produces from
+`make allnoconfig` plus the applet list named there; that script is the
+complete description of the difference.
+
+Nothing in this image links BusyBox into another work. It is invoked as a
+separate program by container commands.
