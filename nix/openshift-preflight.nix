@@ -9,7 +9,7 @@ let
   };
   asset = assets.${pkgs.stdenv.hostPlatform.system} or (throw "no preflight release binary for ${pkgs.stdenv.hostPlatform.system}");
   preflight = pkgs.stdenvNoCC.mkDerivation rec {
-    pname = "preflight";
+    pname = "openshift-preflight";
     version = "1.23.0";
     src = pkgs.fetchurl {
       url = "https://github.com/redhat-openshift-ecosystem/openshift-preflight/releases/download/${version}/preflight-${asset.name}";
@@ -17,18 +17,18 @@ let
     };
     dontUnpack = true;
     installPhase = ''
-      install -Dm755 $src $out/bin/preflight
+      install -Dm755 $src $out/bin/openshift-preflight
     '';
   };
-  # The preflight.sh wrapper, with the tools it needs on its PATH. docker is the host's, as it needs its daemon.
+  # The openshift-preflight.sh wrapper, with the tools it needs on its PATH. docker is the host's, as it needs its daemon.
   preflight-sh = pkgs.writeShellApplication {
-    name = "preflight.sh";
+    name = "openshift-preflight.sh";
     runtimeInputs = with pkgs; [ preflight skopeo jq gnutar ];
-    text = builtins.readFile ../.github/actions/preflight/preflight.sh;
+    text = builtins.readFile ../.github/actions/openshift-preflight/openshift-preflight.sh;
   };
 in
 pkgs.mkShellNoCC {
-  name = "preflight-shell";
+  name = "openshift-preflight-shell";
   buildInputs = with pkgs; [
     preflight-sh
     preflight

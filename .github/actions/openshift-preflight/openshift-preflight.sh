@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
 # Runs OpenShift's preflight container certification checks on an image.
-# Needs docker, and preflight, skopeo and jq: nix/preflight.nix packages it as preflight.sh, with these.
+# Needs docker, and openshift-preflight, skopeo and jq: nix/openshift-preflight.nix packages it as openshift-preflight.sh, with these.
 #
-# Usage: preflight.sh IMAGE
+# Usage: openshift-preflight.sh IMAGE
 #   IMAGE  an image reference, an OCI archive (e.g. from docker buildx build --output type=oci),
 #          or docker-daemon:<image> for an image in the local docker daemon.
 #
@@ -47,7 +47,7 @@ for platform in ${PLATFORMS//,/ }; do
   mkdir -p "$ARTIFACTS/$arch"
   echo "Running preflight on $IMAGE for $arch"
   PFLT_ARTIFACTS="$ARTIFACTS" PFLT_LOGFILE="$ARTIFACTS/$arch/preflight.log" \
-    preflight check container "$IMAGE" --platform "$arch" "${insecure[@]}" >/dev/null
+    openshift-preflight check container "$IMAGE" --platform "$arch" "${insecure[@]}" >/dev/null
   # preflight exits 0 even when checks fail, so go by the results instead.
   unexpected=$(jq -r --arg allowed "$ALLOWED_FAILURES" \
     '($allowed | split(",")) as $ok | (.results.failed + .results.errors)[].name | select(IN($ok[]) | not)' "$ARTIFACTS/$arch/results.json")
