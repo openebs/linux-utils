@@ -1,18 +1,13 @@
 #!/bin/sh
-# Produces the BusyBox .config this image is built with.
+# Produces the BusyBox .config for ../Dockerfile.
 #
-# It starts from `allnoconfig`, so nothing is enabled unless it is named in
-# WANT below. That is what keeps the image free of cryptography: no digest
-# (md5sum, sha*sum), no TLS (ssl_client, wget --https) and no crypt(3) applet
-# (passwd, cryptpw, chpasswd, login, su) is ever switched on, so none of that
-# code is compiled in. Subtracting them from `defconfig` would leave the same
-# applet list but is far harder to audit, and `defconfig` additionally fails to
-# build against current kernel headers (networking/tc.c still expects the CBQ
-# qdisc, which Linux removed).
+# Starts from allnoconfig, so nothing is enabled unless listed in WANT: no
+# digest, TLS or crypt(3) applet is ever switched on. Subtracting them from
+# defconfig would give the same applet list but is harder to audit, and
+# defconfig does not build against current kernel headers anyway
+# (networking/tc.c still expects the CBQ qdisc, which Linux removed).
 #
-# Adding an applet here is a deliberate act. Check first whether it performs
-# cryptography -- the verification step in the Dockerfile will fail the build
-# if it does, but it only knows the applet names listed there.
+# Adding an applet here is deliberate. Check first whether it does crypto.
 set -eu
 
 WANT="STATIC BUSYBOX FEATURE_SH_MATH
@@ -32,11 +27,9 @@ done
 
 yes "" | make oldconfig >/dev/null 2>&1
 
-# `make oldconfig` silently drops any symbol whose dependencies are unmet, and
-# a misspelled symbol name looks exactly the same as one that was dropped. Both
-# have happened here: the option that gives `nc` its -z flag is NC_EXTRA, not
-# FEATURE_NC_EXTRA, and the misspelling produced an image whose probes could
-# not test a port at all. Fail the build rather than ship that.
+# oldconfig drops a symbol whose dependencies are unmet, and a misspelled name
+# looks identical. Both happened here: -z comes from NC_EXTRA, not
+# FEATURE_NC_EXTRA, and the misspelling built an nc that could not test a port.
 rc=0
 for s in $WANT; do
     grep -q "^CONFIG_$s=y\$" .config || { echo "config symbol did not stick: CONFIG_$s"; rc=1; }
