@@ -17,12 +17,12 @@ For more information on the release process, see [RELEASE.md](https://github.com
 
 ### OpenShift preflight
 
-[.github/actions/preflight](.github/actions/preflight/action.yml) runs OpenShift's preflight container certification checks on an image
+[.github/actions/openshift-preflight](.github/actions/openshift-preflight/action.yml) runs OpenShift's preflight container certification checks on an image
 reference, an OCI archive or a `docker-daemon:<image>`, and fails on any failed check other than the `allowed-failures`.
 With `image-artifact`, it first downloads that artifact into `runner.temp`, e.g. the OCI archive from an earlier build job.
 
 ```yaml
-- uses: openebs/linux-utils/.github/actions/preflight@develop
+- uses: openebs/linux-utils/.github/actions/openshift-preflight@develop
   with:
     image-artifact: image
     image: ${{ runner.temp }}/image.tar
