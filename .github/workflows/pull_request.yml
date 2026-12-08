@@ -75,8 +75,8 @@ jobs:
             openebs/${{ matrix.image }}:ci
 
       # static-sh only: the others are not on a Red Hat base, so they fail
-      # BasedOnUbi by design. No allowed-failures - static-sh passes all ten
-      # checks, so any failure here is a regression.
+      # BasedOnUbi by design. No allowed-failures - static-sh passes every
+      # check, so any failure here is a regression.
       - name: Preflight
         if: ${{ matrix.image == 'static-sh' }}
         uses: ./.github/actions/openshift-preflight
