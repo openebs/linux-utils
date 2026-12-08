@@ -27,7 +27,7 @@ ifeq (${IMAGE_ORG}, )
 endif
 
 ifeq (${DIMAGES}, )
-  DIMAGES:=linux-utils alpine-sh alpine-bash ubi-bash
+  DIMAGES:=linux-utils alpine-sh alpine-bash static-sh
   export DIMAGES
 endif
 
@@ -84,17 +84,21 @@ test:
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which /bin/bash
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which nc
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which chown
-	@# ubi-micro ships no `which`, so check with a bash builtin instead.
-	@sudo docker run --rm --entrypoint /bin/bash "$$IMAGE_ORG/ubi-bash:ci" -c \
-		'for t in sh bash timeout sleep date chown; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
-	@# netcat is deliberately absent: the probes use bash's /dev/tcp instead.
-	@# A bash built without net redirections fails this exec too, reporting
-	@# "No such file or directory" for the literal path, so the test greps for
-	@# the refusal: only a bash that understands /dev/tcp gets as far as a
-	@# connect(2) on a closed port.
-	@sudo docker run --rm --entrypoint /bin/bash "$$IMAGE_ORG/ubi-bash:ci" -c \
-		'exec 3<>/dev/tcp/127.0.0.1/9' 2>&1 | grep -q 'Connection refused'
-	@echo "/dev/tcp works"
+	@# static-sh ships no `which`, so check with a shell builtin instead.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
+		'for t in sh nc date sleep timeout chown chmod mkdir cat ls test printf; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@# The chart probes pass `nc -vzw <sec>`. Alpine builds BusyBox with the
+	@# NC_EXTRA options, but an Alpine rebuild that dropped them would still
+	@# produce a working `nc`, so the options are asserted and not assumed.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox nc --help 2>&1 | grep -q -- '-z	Zero-I/O mode'
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox nc --help 2>&1 | grep -q -- '-v	Verbose'
+	@# BusyBox must be statically linked: this image has no C library, so a
+	@# dynamically linked build would fail to exec at all. Proving it ran is
+	@# therefore proof enough, and a closed port must still be reported closed
+	@# rather than passing vacuously.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
+		'nc -vzw 2 127.0.0.1 9 && { echo "closed port reported open"; exit 1; }; exit 0'
+	@echo "static-sh busybox works"
 
 .PHONY: clobber
 clobber:

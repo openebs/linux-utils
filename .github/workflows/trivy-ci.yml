@@ -19,7 +19,7 @@ jobs:
           - image: linux-utils
           - image: alpine-sh
           - image: alpine-bash
-          - image: ubi-bash
+          - image: static-sh
     steps:
       - name: Checkout
         uses: actions/checkout@v7
