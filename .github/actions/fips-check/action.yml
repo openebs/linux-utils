@@ -1,0 +1,102 @@
+name: FIPS check
+
+description: >-
+  Check that a container image uses FIPS 140-3 validated crypto with established tools: OpenShift's FIPS scan
+  (RHEL-based images only), openssl-fips-test, and the Go build info of its Go binaries
+
+inputs:
+  image:
+    description: >-
+      The image to check: an image in the local docker daemon (optionally as docker-daemon:<image>), an image
+      reference to pull, or an OCI archive (e.g. from docker buildx build --output type=oci). It's checked for the
+      runner's platform.
+    required: true
+  image-artifact:
+    description: >-
+      Name of an artifact to download into the runner's temp directory before the checks, e.g. one with the
+      OCI archive of the image, in which case image is the archive's path in runner.temp
+    required: false
+    default: ""
+  go-binaries:
+    description: Comma separated paths of Go binaries in the image to check for the Go Cryptographic Module
+    required: false
+    default: ""
+  go-fips-min-module:
+    description: Minimum Go Cryptographic Module version the Go binaries must be built with (v1.0.0 is CMVP #5247)
+    required: false
+    default: v1.0.0
+  openssl-fips-test:
+    description: Path of openssl-fips-test in the image, which the image must ship
+    required: false
+    default: /usr/local/bin/openssl-fips-test
+  artifact-name:
+    description: Name of the artifact for the logs of the checks, empty to skip the upload
+    required: false
+    default: fips-check
+  retention-days:
+    description: Retention days of the uploaded artifact
+    required: false
+    default: "7"
+  install-nix:
+    description: Install Nix with the setup-nix action, set to false if the job has already installed it
+    required: false
+    default: true
+
+outputs:
+  artifacts:
+    description: Directory with the logs of the checks
+    value: ${{ steps.fips-check.outputs.artifacts }}
+
+runs:
+  using: composite
+  steps:
+    # $/ is this action's own repo at the commit the caller runs, unlike ./, which is the caller's workspace.
+    - name: Setup Nix
+      if: ${{ inputs.install-nix == 'true' }}
+      uses: $/.github/actions/setup-nix
+      with:
+        nix-sources: ${{ github.action_path }}/../../../nix/sources.json
+        # Expanded here, to this action's path: $GITHUB_ACTION_PATH would be setup-nix's.
+        pre-fetch-nix: ${{ github.action_path }}/../../../nix/fips-check.nix
+
+    - name: PreFetch Nix
+      if: ${{ inputs.install-nix != 'true' }}
+      shell: bash
+      run: |
+        nix="$GITHUB_ACTION_PATH/../../../nix/fips-check.nix"
+        echo "::group::Step: nix-build $nix"
+        start=$(date +%s)
+
+        nix-build --no-out-link "$nix"
+
+        end=$(date +%s)
+        echo "::endgroup::"
+
+        echo "⏱️ $nix took $(( end - start ))s"
+
+    - name: Download the image
+      if: ${{ inputs.image-artifact != '' }}
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.image-artifact }}
+        path: ${{ runner.temp }}
+
+    - name: Run fips-check
+      id: fips-check
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        FIPS_CHECK_GO_BINARIES: ${{ inputs.go-binaries }}
+        FIPS_CHECK_GO_FIPS_MIN_MODULE: ${{ inputs.go-fips-min-module }}
+        FIPS_CHECK_OPENSSL_FIPS_TEST: ${{ inputs.openssl-fips-test }}
+        FIPS_CHECK_ARTIFACTS: ${{ runner.temp }}/fips-check
+      run: |
+        echo "artifacts=$FIPS_CHECK_ARTIFACTS" >> "$GITHUB_OUTPUT"
+        nix-shell "$GITHUB_ACTION_PATH/../../../nix/fips-check.nix" --run 'fips-check.sh "$IMAGE"'
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() && inputs.artifact-name != '' && steps.fips-check.outputs.artifacts != '' }}
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.fips-check.outputs.artifacts }}
+        retention-days: ${{ inputs.retention-days }}

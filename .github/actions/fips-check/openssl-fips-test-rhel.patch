@@ -1,0 +1,37 @@
+From 16c5887c10c7ba01c8afe42ce4c0cadb1202544b Mon Sep 17 00:00:00 2001
+From: Tiago Castro <tiagolobocastro@gmail.com>
+Date: Wed, 9 Dec 2026 22:07:54 +0000
+Subject: [PATCH] Add the RHEL 9 OpenSSL FIPS Provider's CMVP certificate
+ (#5573)
+
+Only for the validated module, 3.0.7-395c1a240fbfffd8: later RHEL 9
+builds of the provider, e.g. 3.0.7-cda111b5812c30d4, aren't validated
+yet.
+---
+ openssl-fips-test.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/openssl-fips-test.c b/openssl-fips-test.c
+index 05a61e3..c89feb1 100644
+--- a/openssl-fips-test.c
++++ b/openssl-fips-test.c
+@@ -691,6 +691,19 @@ static void print_module_version(void) {
+                         return;
+                 }
+         }
++        if (strcmp(name, "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider") == 0
++            && strcmp(vers, "3.0.7-395c1a240fbfffd8") == 0) {
++                fprintf(stderr, "%s%s%s%s%s%s%s\n",
++                        OSC_8_START,
++                        "https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5573",
++                        OSC_8_END,
++                        "CMVP #5573",
++                        OSC_8_START,
++                        "",
++                        OSC_8_END
++                );
++                return;
++        }
+         if (strcmp(name, "OpenSSL FIPS Provider") == 0
+             && strncmp(vers, "3.1.2", 5) == 0) {
+ 		fprintf(stderr, "%s%s%s%s%s%s%s\n",
