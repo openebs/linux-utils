@@ -43,13 +43,14 @@ outputs:
 runs:
   using: composite
   steps:
-    # Relative uses resolve against the caller's workspace, so this action's repo has to be named in full.
+    # $/ is this action's own repo at the commit the caller runs, unlike ./, which is the caller's workspace.
     - name: Setup Nix
       if: ${{ inputs.install-nix == 'true' }}
-      uses: openebs/linux-utils/.github/actions/setup-nix@develop
+      uses: $/.github/actions/setup-nix
       with:
         nix-sources: ${{ github.action_path }}/../../../nix/sources.json
-        pre-fetch-nix: "$GITHUB_ACTION_PATH/../../../nix/openshift-preflight.nix"
+        # Expanded here, to this action's path: $GITHUB_ACTION_PATH would be setup-nix's.
+        pre-fetch-nix: ${{ github.action_path }}/../../../nix/openshift-preflight.nix
 
     - name: PreFetch Nix
       if: ${{ inputs.install-nix != 'true' }}
@@ -86,7 +87,7 @@ runs:
         nix-shell "$GITHUB_ACTION_PATH/../../../nix/openshift-preflight.nix" --run 'openshift-preflight.sh "$IMAGE"'
 
     - uses: actions/upload-artifact@v7
-      if: ${{ !cancelled() && inputs.artifact-name != '' }}
+      if: ${{ !cancelled() && inputs.artifact-name != '' && steps.openshift-preflight.outputs.artifacts != '' }}
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ steps.openshift-preflight.outputs.artifacts }}
