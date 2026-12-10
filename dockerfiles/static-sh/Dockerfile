@@ -83,10 +83,10 @@ ARG BUSYBOX_VERSION
 
 COPY --from=busybox /rootfs/ /
 
-# BusyBox is GPL-2.0-only, so its licence and source offer ship beside this
-# repository's Apache-2.0. hi/static provides no /licenses of its own.
+# hi/static provides no /licenses of its own, so the image carries this
+# repository's Apache-2.0. BusyBox, built from source in the stage above, is
+# GPL-2.0-only; its licence text is not shipped in the image.
 COPY LICENSE /licenses/LICENSE
-COPY dockerfiles/static-sh/licenses/ /licenses/busybox/
 
 # USER 65532 is inherited from hi/static on purpose: it is why this image
 # satisfies RunAsNonRoot without a securityContext. chown and chmod are still
