@@ -1,0 +1,110 @@
+name: build-etcd-rhhi
+
+# Manual build of the OpenEBS etcd image on Red Hat Hardened Images (RHHI).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag to publish (e.g. 3.6.13)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  etcd-rhhi:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate tag
+        run: |
+          if ! [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]]; then
+            echo "::error::invalid image tag '$TAG'"; exit 1
+          fi
+
+      - name: Detect etcd version from the base image
+        run: |
+          base=$(sed -n 's/^ARG ETCD_BASE_IMAGE=//p' dockerfiles/etcd-rhhi/Dockerfile)
+          [ -n "$base" ] || { echo "::error::no base image given and none found in the Dockerfile"; exit 1; }
+          echo "base image: $base"
+          echo "ETCD_BASE_IMAGE=$base" >> "$GITHUB_ENV"
+          docker pull "$base"
+          ver=$(docker run --rm --entrypoint /usr/bin/etcd "$base" --version \
+                | sed -n 's/^etcd Version: //p')
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "::error::could not detect etcd version (got '$ver')"; exit 1; }
+          echo "etcd version: $ver"
+          echo "ETCD_VERSION=$ver" >> "$GITHUB_ENV"
+
+      - name: Set Image Org
+        run: |
+          [ -z "${{ secrets.IMAGE_ORG }}" ] && IMAGE_ORG=openebs || IMAGE_ORG=${{ secrets.IMAGE_ORG }}
+          echo "IMAGE_ORG=${IMAGE_ORG}" >> "$GITHUB_ENV"
+
+      - name: Set Build Date
+        id: date
+        run: echo "DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.IMAGE_ORG }}/openebs-etcd
+          tags: |
+            type=raw,value=${{ env.TAG }}
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: linux/arm64
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Build amd64 only and load it into the runner's Docker for the tests.
+      # The multi-arch build below runs on the same builder, so it reuses
+      # these layers instead of rebuilding them.
+      - name: Build test image (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./dockerfiles/etcd-rhhi/Dockerfile
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: openebs-etcd:ci-test
+          build-args: |
+            ETCD_BASE_IMAGE=${{ env.ETCD_BASE_IMAGE }}
+            ETCD_VERSION=${{ env.ETCD_VERSION }}
+
+      # 3-node cluster from Bitnami's compose example, plus one node as an
+      # arbitrary UID with GID 0. Nothing is pushed if this fails.
+      - name: Test image
+        run: bash ./dockerfiles/etcd-rhhi/test/run-tests.sh openebs-etcd:ci-test
+
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & Push Image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./dockerfiles/etcd-rhhi/Dockerfile
+          push: true
+          sbom: true
+          provenance: mode=max
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            ETCD_BASE_IMAGE=${{ env.ETCD_BASE_IMAGE }}
+            ETCD_VERSION=${{ env.ETCD_VERSION }}
