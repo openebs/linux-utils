@@ -1,0 +1,110 @@
+name: build-etcd-rhhi
+
+# Manual build of the OpenEBS etcd image on Red Hat Hardened Images (RHHI).
+# The image tag is the etcd version detected from the base image, not user input.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  etcd-rhhi:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Pin the base image and detect its etcd version
+        run: |
+          base=$(sed -n 's/^ARG ETCD_BASE_IMAGE=//p' dockerfiles/etcd-rhhi/Dockerfile)
+          [ -n "$base" ] || { echo "::error::no base image given and none found in the Dockerfile"; exit 1; }
+          # Pin the tag to the digest of its multi-arch index once, so the version check,
+          # the test build and the push build all use the same base image.
+          if [[ "$base" != *@sha256:* ]]; then
+            docker buildx imagetools inspect --raw "$base" > "$RUNNER_TEMP/etcd-base-index.json"
+            base="$base@sha256:$(sha256sum "$RUNNER_TEMP/etcd-base-index.json" | cut -d' ' -f1)"
+          fi
+          echo "base image: $base"
+          echo "ETCD_BASE_IMAGE=$base" >> "$GITHUB_ENV"
+          docker pull "$base"
+          ver=$(docker run --rm --entrypoint /usr/bin/etcd "$base" --version \
+                | sed -n 's/^etcd Version: //p')
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::could not detect etcd version (got '$ver')"; exit 1; }
+          echo "etcd version: $ver"
+          echo "ETCD_VERSION=$ver" >> "$GITHUB_ENV"
+
+      - name: Set Image Org
+        run: |
+          [ -z "${{ secrets.IMAGE_ORG }}" ] && IMAGE_ORG=openebs || IMAGE_ORG=${{ secrets.IMAGE_ORG }}
+          echo "IMAGE_ORG=${IMAGE_ORG}" >> "$GITHUB_ENV"
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.IMAGE_ORG }}/openebs-etcd
+          tags: |
+            type=raw,value=${{ env.ETCD_VERSION }}
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: linux/arm64
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Build amd64 only and load it into the runner's Docker for the tests.
+      # The multi-arch build below runs on the same builder, so it reuses
+      # these layers instead of rebuilding them.
+      - name: Build test image (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./dockerfiles/etcd-rhhi/Dockerfile
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: openebs-etcd:ci-test
+          build-args: |
+            ETCD_BASE_IMAGE=${{ env.ETCD_BASE_IMAGE }}
+            ETCD_VERSION=${{ env.ETCD_VERSION }}
+
+      # 3-node cluster from Bitnami's compose example, plus one node as an
+      # arbitrary UID with GID 0. Nothing is pushed if this fails.
+      - name: Test image
+        run: bash ./dockerfiles/etcd-rhhi/test/run-tests.sh openebs-etcd:ci-test
+
+      # OpenShift certification checks on the amd64 test image. Nothing is pushed if this fails.
+      # BasedOnUbi fails for every RHHI-based image, Red Hat's own hi/etcd included: Red Hat's
+      # catalog lists only the empty layer as their top layer, and preflight skips that layer.
+      - name: OpenShift preflight (amd64)
+        uses: ./.github/actions/openshift-preflight
+        with:
+          image: docker-daemon:openebs-etcd:ci-test
+          platforms: linux/amd64
+          allowed-failures: BasedOnUbi
+
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & Push Image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./dockerfiles/etcd-rhhi/Dockerfile
+          push: true
+          sbom: true
+          provenance: mode=max
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            ETCD_BASE_IMAGE=${{ env.ETCD_BASE_IMAGE }}
+            ETCD_VERSION=${{ env.ETCD_VERSION }}
