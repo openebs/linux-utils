@@ -31,6 +31,7 @@ jobs:
           - image: linux-utils
           - image: alpine-sh
           - image: alpine-bash
+          - image: static-sh
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -56,3 +57,29 @@ jobs:
           platforms: linux/amd64
           tags: |
             openebs/${{ matrix.image }}:ci
+
+      # Built again without attestations: skopeo copies the whole index with
+      # --all, and cannot handle the in-toto layers sbom and provenance add.
+      # Every layer is cached, so this costs the export only.
+      - name: Export Image for preflight
+        if: ${{ matrix.image == 'static-sh' }}
+        uses: docker/build-push-action@v7
+        with:
+          file: ./dockerfiles/${{ matrix.image }}/Dockerfile
+          push: false
+          sbom: false
+          provenance: false
+          platforms: linux/amd64
+          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.image }}.tar
+          tags: |
+            openebs/${{ matrix.image }}:ci
+
+      # static-sh only: the others are not on a Red Hat base, so they fail
+      # BasedOnUbi by design. No allowed-failures - static-sh passes every
+      # check, so any failure here is a regression.
+      - name: Preflight
+        if: ${{ matrix.image == 'static-sh' }}
+        uses: ./.github/actions/openshift-preflight
+        with:
+          image: ${{ runner.temp }}/${{ matrix.image }}.tar
+          artifact-name: preflight-${{ matrix.image }}
