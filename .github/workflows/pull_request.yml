@@ -58,9 +58,8 @@ jobs:
           tags: |
             openebs/${{ matrix.image }}:ci
 
-      # Built again without attestations: skopeo copies the whole index with
-      # --all, and cannot handle the in-toto layers sbom and provenance add.
-      # Every layer is cached, so this costs the export only.
+      # Built again without attestations: skopeo cannot copy the in-toto layers
+      # sbom and provenance add. Layers are cached, so this costs the export only.
       - name: Export Image for preflight
         if: ${{ matrix.image == 'static-sh' }}
         uses: docker/build-push-action@v7
@@ -74,9 +73,7 @@ jobs:
           tags: |
             openebs/${{ matrix.image }}:ci
 
-      # static-sh only: the others are not on a Red Hat base, so they fail
-      # BasedOnUbi by design. No allowed-failures - static-sh passes every
-      # check, so any failure here is a regression.
+      # static-sh only: the others fail BasedOnUbi by design.
       - name: Preflight
         if: ${{ matrix.image == 'static-sh' }}
         uses: ./.github/actions/openshift-preflight

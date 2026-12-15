@@ -1,13 +1,8 @@
 #!/bin/sh
 # Produces the BusyBox .config for ../Dockerfile.
 #
-# Starts from allnoconfig, so nothing is enabled unless listed in WANT: no
-# digest, TLS or crypt(3) applet is ever switched on. Subtracting them from
-# defconfig would give the same applet list but is harder to audit, and
-# defconfig does not build against current kernel headers anyway
-# (networking/tc.c still expects the CBQ qdisc, which Linux removed).
-#
-# Adding an applet here is deliberate. Check first whether it does crypto.
+# allnoconfig plus WANT, so no digest, TLS or crypt(3) applet is ever switched
+# on. Check an applet does no crypto before adding it here.
 set -eu
 
 WANT="STATIC BUSYBOX FEATURE_SH_MATH
@@ -27,9 +22,8 @@ done
 
 yes "" | make oldconfig >/dev/null 2>&1
 
-# oldconfig drops a symbol whose dependencies are unmet, and a misspelled name
-# looks identical. Both happened here: -z comes from NC_EXTRA, not
-# FEATURE_NC_EXTRA, and the misspelling built an nc that could not test a port.
+# oldconfig silently drops an unmet or misspelled symbol; that built an nc
+# with no -z once.
 rc=0
 for s in $WANT; do
     grep -q "^CONFIG_$s=y\$" .config || { echo "config symbol did not stick: CONFIG_$s"; rc=1; }

@@ -87,12 +87,10 @@ test:
 	@# static-sh ships no `which`, so use a shell builtin.
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
 		'for t in sh nc date sleep timeout chown chmod mkdir cat ls test printf [; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
-	@# -z and -v are tested by using them: a minimal build has no help text to
-	@# grep, and a closed port reported open would make every chart probe pass
-	@# instantly.
+	@# -z and -v tested by using them: a minimal build has no help text to grep.
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
 		'nc -vzw 2 127.0.0.1 9 && { echo "closed port reported open"; exit 1; }; exit 0'
-	@# No cryptography, checked on the shipped image rather than the builder.
+	@# No cryptography, checked on the shipped image, not the builder.
 	@for a in md5sum sha1sum sha256sum sha512sum sha3sum ssl_client wget \
 	          passwd cryptpw mkpasswd chpasswd su login sulogin vlock ftpd httpd; do \
 		if sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox --list | grep -Fxq "$$a"; then \
