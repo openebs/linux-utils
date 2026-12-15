@@ -55,20 +55,7 @@ jobs:
           sbom: true
           provenance: mode=max
           platforms: linux/amd64
-          tags: |
-            openebs/${{ matrix.image }}:ci
-
-      # Built again without attestations: skopeo cannot copy the in-toto layers
-      # sbom and provenance add. Layers are cached, so this costs the export only.
-      - name: Export Image for preflight
-        if: ${{ matrix.image == 'static-sh' }}
-        uses: docker/build-push-action@v7
-        with:
-          file: ./dockerfiles/${{ matrix.image }}/Dockerfile
-          push: false
-          sbom: false
-          provenance: false
-          platforms: linux/amd64
+          # Not pushed: exported for the preflight checks.
           outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.image }}.tar
           tags: |
             openebs/${{ matrix.image }}:ci
