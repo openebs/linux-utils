@@ -19,6 +19,7 @@ jobs:
           - image: linux-utils
           - image: alpine-sh
           - image: alpine-bash
+          - image: etcd-rhhi
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -34,6 +35,18 @@ jobs:
         with:
           version: v0.13.1
 
+      # The etcd-rhhi Dockerfile requires ETCD_VERSION; read it from the base image's etcd binary.
+      - name: Detect etcd version
+        if: matrix.image == 'etcd-rhhi'
+        run: |
+          base=$(sed -n 's/^ARG ETCD_BASE_IMAGE=//p' dockerfiles/etcd-rhhi/Dockerfile)
+          [ -n "$base" ] || { echo "::error::no base image found in the Dockerfile"; exit 1; }
+          docker pull "$base"
+          ver=$(docker run --rm --entrypoint /usr/bin/etcd "$base" --version \
+                | sed -n 's/^etcd Version: //p')
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::could not detect etcd version (got '$ver')"; exit 1; }
+          echo "ETCD_VERSION=$ver" >> "$GITHUB_ENV"
+
       - name: Build Image
         uses: docker/build-push-action@v7
         with:
@@ -41,6 +54,8 @@ jobs:
           push: false
           load: true
           platforms: linux/amd64
+          build-args: |
+            ETCD_VERSION=${{ env.ETCD_VERSION }}
           tags: |
             openebs/${{ matrix.image }}:ci
 
