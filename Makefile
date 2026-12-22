@@ -86,7 +86,9 @@ test:
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which chown
 	@# static-sh ships no `which`, so use a shell builtin.
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
-		'for t in sh nc date sleep timeout chown chmod mkdir cat ls test printf [; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+		'for t in sh bash nc date sleep timeout chown chmod mkdir cat ls test printf [; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@# bash is real bash, as callers like etcd volume-permissions run /bin/bash -ec.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" /bin/bash -ec '[[ $$BASH_VERSION == 5.* ]] && echo "bash $$BASH_VERSION"'
 	@# -z and -v tested by using them: a minimal build has no help text to grep.
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
 		'nc -vzw 2 127.0.0.1 9 && { echo "closed port reported open"; exit 1; }; exit 0'
@@ -100,7 +102,7 @@ test:
 	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox cat /usr/bin/busybox \
 		| grep -a -E -q "psRsaEncryptPub|pstm_exptmod|tls error at line|server cert is not RSA" \
 		&& { echo "cryptographic code present in busybox"; exit 1; } || true
-	@echo "static-sh busybox works, and carries no cryptography"
+	@echo "static-sh works, and carries no cryptography"
 
 .PHONY: clobber
 clobber:
