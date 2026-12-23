@@ -27,7 +27,7 @@ ifeq (${IMAGE_ORG}, )
 endif
 
 ifeq (${DIMAGES}, )
-  DIMAGES:=linux-utils alpine-sh alpine-bash
+  DIMAGES:=linux-utils alpine-sh alpine-bash static-sh
   export DIMAGES
 endif
 
@@ -84,6 +84,25 @@ test:
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which /bin/bash
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which nc
 	@sudo docker run --rm "$$IMAGE_ORG/alpine-bash:ci" which chown
+	@# static-sh ships no `which`, so use a shell builtin.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
+		'for t in sh bash nc date sleep timeout chown chmod mkdir cat ls test printf [; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@# bash is real bash, as callers like etcd volume-permissions run /bin/bash -ec.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" /bin/bash -ec '[[ $$BASH_VERSION == 5.* ]] && echo "bash $$BASH_VERSION"'
+	@# -z and -v tested by using them: a minimal build has no help text to grep.
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" sh -c \
+		'nc -vzw 2 127.0.0.1 9 && { echo "closed port reported open"; exit 1; }; exit 0'
+	@# No cryptography, checked on the shipped image, not the builder.
+	@for a in md5sum sha1sum sha256sum sha512sum sha3sum ssl_client wget \
+	          passwd cryptpw mkpasswd chpasswd su login sulogin vlock ftpd httpd; do \
+		if sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox --list | grep -Fxq "$$a"; then \
+			echo "cryptographic applet present: $$a"; exit 1; \
+		fi; \
+	done
+	@sudo docker run --rm "$$IMAGE_ORG/static-sh:ci" busybox cat /usr/bin/busybox \
+		| grep -a -E -q "psRsaEncryptPub|pstm_exptmod|tls error at line|server cert is not RSA" \
+		&& { echo "cryptographic code present in busybox"; exit 1; } || true
+	@echo "static-sh works, and carries no cryptography"
 
 .PHONY: clobber
 clobber:

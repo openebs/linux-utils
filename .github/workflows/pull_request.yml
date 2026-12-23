@@ -31,6 +31,7 @@ jobs:
           - image: linux-utils
           - image: alpine-sh
           - image: alpine-bash
+          - image: static-sh
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -54,5 +55,15 @@ jobs:
           sbom: true
           provenance: mode=max
           platforms: linux/amd64
+          # Not pushed: exported for the preflight checks.
+          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.image }}.tar
           tags: |
             openebs/${{ matrix.image }}:ci
+
+      # static-sh only: the others fail BasedOnUbi by design.
+      - name: Preflight
+        if: ${{ matrix.image == 'static-sh' }}
+        uses: ./.github/actions/openshift-preflight
+        with:
+          image: ${{ runner.temp }}/${{ matrix.image }}.tar
+          artifact-name: preflight-${{ matrix.image }}
