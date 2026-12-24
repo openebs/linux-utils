@@ -1,0 +1,8 @@
+# UBI's repositories carry no xfsprogs, e2fsprogs or quota. AlmaLinux rebuilds
+# the same RHEL 9 sources. includepkgs keeps it to these packages only.
+[almalinux-baseos]
+name=AlmaLinux $releasever BaseOS
+baseurl=https://repo.almalinux.org/almalinux/$releasever/BaseOS/$basearch/os/
+gpgcheck=1
+gpgkey=https://repo.almalinux.org/almalinux/RPM-GPG-KEY-AlmaLinux-$releasever
+includepkgs=xfsprogs e2fsprogs e2fsprogs-libs inih quota quota-nls

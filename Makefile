@@ -103,6 +103,13 @@ test:
 		| grep -a -E -q "psRsaEncryptPub|pstm_exptmod|tls error at line|server cert is not RSA" \
 		&& { echo "cryptographic code present in busybox"; exit 1; } || true
 	@echo "static-sh works, and carries no cryptography"
+	@# What the hostpath helper pods run, then general filesystem tooling.
+	@sudo docker run --rm "$$IMAGE_ORG/linux-utils:ci" bash -c \
+		'for t in mkdir rm stat flock xfs_quota xfs_io setquota repquota chattr lsattr \
+			wipefs mount umount blkid lsblk findmnt mkfs.ext4 mkfs.xfs \
+			e2fsck resize2fs xfs_repair xfs_growfs quotacheck; do \
+			command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done'
+	@echo "linux-utils tools present"
 
 .PHONY: clobber
 clobber:
