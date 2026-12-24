@@ -20,6 +20,7 @@ jobs:
           - image: alpine-sh
           - image: alpine-bash
           - image: static-sh
+          - image: fs-utils
     steps:
       - name: Checkout
         uses: actions/checkout@v7

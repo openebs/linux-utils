@@ -32,6 +32,8 @@ jobs:
           - image: alpine-sh
           - image: alpine-bash
           - image: static-sh
+          - image: fs-utils
+            allowed-failures: RunAsNonRoot
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,10 +62,11 @@ jobs:
           tags: |
             openebs/${{ matrix.image }}:ci
 
-      # static-sh only: the others fail BasedOnUbi by design.
+      # UBI-based images only: the others fail BasedOnUbi by design.
       - name: Preflight
-        if: ${{ matrix.image == 'static-sh' }}
+        if: ${{ matrix.image == 'static-sh' || matrix.image == 'fs-utils' }}
         uses: ./.github/actions/openshift-preflight
         with:
           image: ${{ runner.temp }}/${{ matrix.image }}.tar
+          allowed-failures: ${{ matrix.allowed-failures }}
           artifact-name: preflight-${{ matrix.image }}
