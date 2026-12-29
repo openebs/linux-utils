@@ -5,7 +5,7 @@
 [![Community Meetings](https://img.shields.io/badge/Community-Meetings-blue)](https://github.com/openebs/community/blob/HEAD/README.md#community)
 [![FOSSA Status](https://app.fossa.com/api/projects/custom%2B162%2Fgithub.com%2Fopenebs%2Flinux-utils.svg?type=shield&issueType=license)](https://app.fossa.com/projects/custom%2B162%2Fgithub.com%2Fopenebs%2Flinux-utils?ref=badge_shield&issueType=license)
 
-This repository contains the scripts required for building a customized alpine based linux utils docker image used for launching OpenEBS helper jobs. 
+This repository contains the scripts required for building the linux-utils image used for launching OpenEBS helper jobs. It is based on UBI micro, and on Alpine for arm/v7, which UBI does not support.
 This repository also acts as a trigger to initiate the release workflow. For example:  
 
 - Creating a release tag from `develop` branch with a release tag like v3.m.n, will result in tagging the downstream repos with the tag v3.m.n on branch v3.m.x
